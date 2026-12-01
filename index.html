@@ -8214,12 +8214,12 @@ ${
                             <!-- COSTO DE MATERIALES VS MARGEN -->
                             <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-[11px]">
                               <span class="text-slate-500">Costo materiales: <strong class="font-mono text-slate-800">${fmtMoney(costoReceta)}</strong></span>
-                              <span class="text-slate-500">Margen bruto: <strong class="font-mono ${margenBruto >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margenBruto)}</strong></span>
+                              <span class="text-slate-500">Margen ganancia: <strong class="font-mono ${margenBruto >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margenBruto)}</strong></span>
                             </div><!-- COSTO DE MATERIALES VS MARGEN + BOTÓN KIT BASE -->
 <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-[11px]">
   <span class="text-slate-500">Costo total: <strong class="font-mono text-slate-800">${fmtMoney(costoReceta)}</strong></span>
   <div class="flex items-center gap-2">
-    <span class="text-slate-500">Margen neto: <strong class="font-mono ${margenBruto >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margenBruto)}</strong></span>
+
     <button type="button" onclick="aplicarKitBaseATratamiento(${idx})"
             title="Cargar descartables de bioseguridad, hora sillón y honorario"
             class="px-2 py-0.5 rounded bg-teal-600 hover:bg-teal-700 text-white font-semibold text-[10px] whitespace-nowrap">
