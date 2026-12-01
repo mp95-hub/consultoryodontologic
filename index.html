@@ -2135,10 +2135,21 @@ function solicitarBorrarTodosPacientes() {
     function aplicarDesdeSelectorCara() {
       const pac = getPacienteActivo();
       if (!pac) return;
-      if (alcanceOdonto === 'boca') {
-        pintarCaraOdonto(piezaSelectorFDI, caraSelectorFDI);
-        return;
-      }
+if (alcanceOdonto === 'boca' || tool.tipo === 'boca') {
+  const listaArcada = denticionModo === 'infantil' ? TODAS_PIEZAS_INFANTIL : TODAS_PIEZAS;
+  const caraAplicar = tool.tipo === 'cara' ? (cara || 'O') : 'O';
+  listaArcada.forEach((numP) => {
+    aplicarToolEnPiezaIndividual(pac.id, numP, caraAplicar, tool, true);
+  });
+  alertMsg(
+    tool.tipo === 'boca'
+      ? `Aplicado "${tool.nombre}" en toda la boca (1 cobro global de ${fmtMoney(tool.precio)}).`
+      : `Aplicado "${tool.nombre}" en toda la boca (${listaArcada.length} piezas).`
+  );
+  save();
+  render();
+  return;
+}
       pintarCaraOdonto(piezaSelectorFDI, caraSelectorFDI);
       const caraTxt = caraSelectorFDI === 'RAIZ' ? 'Raíz / Conducto' : `${caraSelectorFDI} (${CARAS_MAP[caraSelectorFDI]})`;
       alertMsg(`Aplicado en Pieza ${piezaSelectorFDI} · ${caraTxt}`);
@@ -2185,56 +2196,83 @@ function solicitarBorrarTodosPacientes() {
       render();
     }
 
-    function obtenerHallazgosPaciente(pacId) {
-      const od = state.odontogramas[pacId] || {};
-      const res = [];
-      // IDs que son solo hallazgos clínicos (no se cobran como tratamiento)
-      const SOLO_HALLAZGOS = ['caries', 'fractura', 'ausente', 'existente'];
+function obtenerHallazgosPaciente(pacId) {
+  const od = state.odontogramas[pacId] || {};
+  const res = [];
+  const globalesAgregados = new Set();
 
-      [...TODAS_PIEZAS, ...TODAS_PIEZAS_INFANTIL].forEach((num) => {
-        const d = od[num];
-        if (!d) return;
-        if (d.pieza && d.pieza !== 'sano' && !SOLO_HALLAZGOS.includes(d.pieza)) {
-          const t = state.tools.find((x) => x.id === d.pieza);
-          if (t) {
+  [...TODAS_PIEZAS, ...TODAS_PIEZAS_INFANTIL].forEach((num) => {
+    const d = od[num];
+    if (!d) return;
+
+    if (d.pieza && d.pieza !== 'sano') {
+      const t = state.tools.find((x) => x.id === d.pieza);
+      if (t) {
+        if (t.tipo === 'boca') {
+          if (!globalesAgregados.has(t.id)) {
+            globalesAgregados.add(t.id);
             res.push({
-              pieza: `Pieza ${num}`,
-              num,
-              desc: `${t.nombre} — Pieza / Raíz`,
+              pieza: 'Toda la Boca',
+              num: 0,
+              desc: `${t.nombre} — Arcada completa`,
               toolId: t.id,
               color: t.color,
               cant: 1,
               precio: t.precio
             });
           }
+        } else {
+          res.push({
+            pieza: `Pieza ${num}`,
+            num,
+            desc: `${t.nombre} — Pieza / Raíz`,
+            toolId: t.id,
+            color: t.color,
+            cant: 1,
+            precio: t.precio
+          });
         }
-        const grp = {};
-        Object.entries(d.caras || {}).forEach(([c, cid]) => {
-          if (cid && cid !== 'limpiar') (grp[cid] = grp[cid] || []).push(c);
-        });
-        Object.entries(grp).forEach(([cid, cs]) => {
-          // Si el doctor marcó "caries", sugiere "resina" como tratamiento; si marcó algo existente, no lo cobra
-          if (cid === 'existente') return;
-          const toolTratamientoId = cid === 'caries' ? 'resina' : cid;
-          if (SOLO_HALLAZGOS.includes(toolTratamientoId)) return;
-          const t = state.tools.find((x) => x.id === toolTratamientoId);
-          if (t) {
-            const detalleCaras = cs.map((c) => `${c} (${CARAS_MAP[c]})`).join(', ');
-            const motivo = cid === 'caries' ? ' (por caries detectada)' : '';
+      }
+    }
+
+    const grp = {};
+    Object.entries(d.caras || {}).forEach(([c, cid]) => {
+      if (cid && cid !== 'limpiar') (grp[cid] = grp[cid] || []).push(c);
+    });
+    Object.entries(grp).forEach(([cid, cs]) => {
+      const t = state.tools.find((x) => x.id === cid);
+      if (t) {
+        if (t.tipo === 'boca') {
+          if (!globalesAgregados.has(t.id)) {
+            globalesAgregados.add(t.id);
             res.push({
-              pieza: `Pieza ${num} (${cs.join(',')})`,
-              num,
-              desc: `${t.nombre}${motivo} — Cara ${detalleCaras}`,
+              pieza: 'Toda la Boca',
+              num: 0,
+              desc: `${t.nombre} — Arcada completa`,
               toolId: t.id,
               color: t.color,
-              cant: cs.length,
+              cant: 1,
               precio: t.precio
             });
           }
-        });
-      });
-      return res;
-    }
+        } else {
+          const detalleCaras = cs.map((c) => `${c} (${CARAS_MAP[c]})`).join(', ');
+          res.push({
+            pieza: `Pieza ${num} (${cs.join(',')})`,
+            num,
+            desc: `${t.nombre} — Cara ${detalleCaras}`,
+            toolId: t.id,
+            color: t.color,
+            cant: cs.length,
+            precio: t.precio
+          });
+        }
+      }
+    });
+  });
+
+  return res;
+}
 
 async function transferirAPresupuesto() {
       const pac = getPacienteActivo();
@@ -8124,10 +8162,11 @@ ${
 <form onsubmit="agregarTratamientoAdmin(event)" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
   <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
     <input name="nombre" required placeholder="Nuevo tratamiento (ej: Blanqueamiento)" class="sm:col-span-5 w-full min-w-0 px-3 py-2 border border-slate-300 rounded-xl bg-white" />
-    <select name="tipo" class="sm:col-span-3 w-full min-w-0 px-3 py-2 border border-slate-300 rounded-xl bg-white">
-      <option value="cara">Por Cara</option>
-      <option value="pieza">Pieza Completa</option>
-    </select>
+<select name="tipo" class="sm:col-span-3 w-full min-w-0 px-3 py-2 border border-slate-300 rounded-xl bg-white">
+  <option value="cara">Por Cara</option>
+  <option value="pieza">Pieza Completa</option>
+  <option value="boca">Toda la Boca (1 cobro global)</option>
+</select>
     <input name="precio" type="number" step="0.01" placeholder="Precio ($) (0 = auto)" class="sm:col-span-2 w-full min-w-0 px-3 py-2 border border-slate-300 rounded-xl bg-white font-mono" />
     <div class="sm:col-span-2 flex items-center gap-1.5">
       <input name="color" type="color" value="#0ea5e9" title="Color en odontograma" class="w-9 h-9 p-0.5 border border-slate-300 rounded-xl bg-white cursor-pointer shrink-0" />
@@ -8158,8 +8197,12 @@ ${
                               <div class="flex items-center gap-2 min-w-0 flex-1">
                                 <input type="color" value="${t.color}" onchange="state.tools[${idx}].color=this.value;save();render()" class="w-6 h-6 rounded cursor-pointer shrink-0 border border-slate-200" />
                                 <span class="font-bold text-sm text-slate-800 truncate" title="${esc(t.nombre)}">${esc(t.nombre)}</span>
-                                <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 uppercase shrink-0">${esc(t.tipo)}</span>
-                              </div>
+<select onchange="state.tools[${idx}].tipo=this.value;save();render()"
+  class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold uppercase cursor-pointer border border-slate-200">
+  <option value="cara" ${t.tipo === 'cara' ? 'selected' : ''}>Por Cara</option>
+  <option value="pieza" ${t.tipo === 'pieza' ? 'selected' : ''}>Pieza</option>
+  <option value="boca" ${t.tipo === 'boca' ? 'selected' : ''}>Toda la Boca</option>
+</select>                              </div>
 <div class="flex items-center gap-1 shrink-0">
                                 <span class="text-slate-400 font-bold">${esc(state.config.moneda)}</span>
                                 <input type="number" step="0.01" value="${t.precio}" onchange="state.tools[${idx}].precio=Number(this.value)||0;save();render()"
